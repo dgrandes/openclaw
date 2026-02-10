@@ -1,6 +1,7 @@
 import type { WebClient as SlackWebClient } from "@slack/web-api";
 import type { FetchLike } from "../../media/fetch.js";
 import type { SlackFile } from "../types.js";
+import { logVerbose } from "../../globals.js";
 import { fetchRemoteMedia } from "../../media/fetch.js";
 import { saveMediaBuffer } from "../../media/store.js";
 
@@ -180,6 +181,7 @@ export async function resolveSlackThreadStarter(params: {
   const cacheKey = `${params.channelId}:${params.threadTs}`;
   const cached = THREAD_STARTER_CACHE.get(cacheKey);
   if (cached) {
+    logVerbose(`slack: thread starter cache hit for ${cacheKey}`);
     return cached;
   }
   try {
@@ -191,7 +193,16 @@ export async function resolveSlackThreadStarter(params: {
     })) as { messages?: Array<{ text?: string; user?: string; ts?: string; files?: SlackFile[] }> };
     const message = response?.messages?.[0];
     const text = (message?.text ?? "").trim();
-    if (!message || !text) {
+    if (!message) {
+      logVerbose(
+        `slack: thread starter fetch returned no message for channel=${params.channelId} ts=${params.threadTs}`,
+      );
+      return null;
+    }
+    if (!text) {
+      logVerbose(
+        `slack: thread starter message has no text for channel=${params.channelId} ts=${params.threadTs}`,
+      );
       return null;
     }
     const starter: SlackThreadStarter = {
@@ -201,8 +212,14 @@ export async function resolveSlackThreadStarter(params: {
       files: message.files,
     };
     THREAD_STARTER_CACHE.set(cacheKey, starter);
+    logVerbose(
+      `slack: resolved thread starter for channel=${params.channelId} ts=${params.threadTs}: "${text.slice(0, 50)}..."`,
+    );
     return starter;
-  } catch {
+  } catch (err) {
+    logVerbose(
+      `slack: failed to fetch thread starter for channel=${params.channelId} ts=${params.threadTs}: ${String(err)}`,
+    );
     return null;
   }
 }
